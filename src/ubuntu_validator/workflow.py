@@ -41,7 +41,6 @@ class WorkflowConfig:
     security_group_id: str
     key_name: str
     ssh_key_file: Path
-    known_hosts_file: Path
     profile: str | None = None
     ami_id: str | None = None
     instance_type: str = "t3.micro"
@@ -125,12 +124,16 @@ def run_validation(
 
         boot_started = time.monotonic()
         aws.wait_for_instance(ec2_client, instance_id)
+        progress("Retrieving SSH host fingerprints from EC2 console output...")
+        host_fingerprints = aws.get_ssh_host_fingerprints(
+            ec2_client, instance_id, timeout=config.ssh_timeout
+        )
         address = aws.get_instance_address(ec2_client, instance_id, config.use_private_ip)
         connector = lambda: connect_ssh(
             address,
             config.ssh_user,
             config.ssh_key_file,
-            config.known_hosts_file,
+            host_fingerprints,
         )
         progress("Waiting for SSH connectivity...")
         ssh_client = wait_for_ssh(connector, timeout=config.ssh_timeout)

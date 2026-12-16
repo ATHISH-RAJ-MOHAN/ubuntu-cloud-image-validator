@@ -14,18 +14,14 @@ BASE_ARGS = [
     "--security-group-id", "sg-1",
     "--key-name", "key",
     "--ssh-key-file", "key.pem",
-    "--known-hosts-file", "known_hosts",
 ]
 
 
 def runnable_args(tmp_path: Path) -> list[str]:
     key = tmp_path / "key.pem"
-    hosts = tmp_path / "known_hosts"
     key.write_text("key", encoding="utf-8")
-    hosts.write_text("hosts", encoding="utf-8")
     args = list(BASE_ARGS)
     args[12] = str(key)
-    args[14] = str(hosts)
     return args
 
 

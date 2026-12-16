@@ -23,7 +23,6 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--security-group-id", required=True)
     validate.add_argument("--key-name", required=True, help="EC2 key-pair name")
     validate.add_argument("--ssh-key-file", required=True, type=Path)
-    validate.add_argument("--known-hosts-file", required=True, type=Path)
     validate.add_argument("--ssh-user", default="ubuntu")
     validate.add_argument("--instance-type", default="t3.micro")
     validate.add_argument("--private-ip", action="store_true")
@@ -39,8 +38,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--ssh-timeout must be greater than zero")
     if not args.ssh_key_file.is_file():
         parser.error(f"SSH private key not found: {args.ssh_key_file}")
-    if not args.known_hosts_file.is_file():
-        parser.error(f"Known-hosts file not found: {args.known_hosts_file}")
     if args.ami_id and not args.ami_id.startswith("ami-"):
         parser.error("--ami-id must start with 'ami-'")
 
@@ -53,7 +50,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         security_group_id=args.security_group_id,
         key_name=args.key_name,
         ssh_key_file=args.ssh_key_file,
-        known_hosts_file=args.known_hosts_file,
         ssh_user=args.ssh_user,
         instance_type=args.instance_type,
         use_private_ip=args.private_ip,

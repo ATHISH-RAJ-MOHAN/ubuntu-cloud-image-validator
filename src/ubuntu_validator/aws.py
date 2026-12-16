@@ -2,16 +2,28 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import re
+import time
 from typing import Any
 
 import boto3
 
 
 SUPPORTED_RELEASES = {"22.04", "24.04"}
+SSM_VOLUME_TYPES = {"22.04": "ebs-gp2", "24.04": "ebs-gp3"}
 SSM_AMI_PATH = (
-    "/aws/service/canonical/ubuntu/server/{release}/stable/current/"
-    "amd64/hvm/ebs-gp2/ami-id"
+    "/aws/service/canonical/ubuntu/server/{release}/stable/current/amd64/hvm/"
+    "{volume_type}/ami-id"
 )
+_HOST_KEY_BLOCK = re.compile(
+    r"-----BEGIN SSH HOST KEY FINGERPRINTS-----"
+    r"(?P<body>.*?)"
+    r"-----END SSH HOST KEY FINGERPRINTS-----",
+    re.DOTALL,
+)
+_SHA256_FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/]{20,}={0,2}")
 
 
 def create_aws_clients(region: str, profile: str | None = None) -> tuple[Any, Any]:
@@ -24,11 +36,65 @@ def discover_ubuntu_ami(ssm_client: Any, release: str) -> str:
     """Return Canonical's current Ubuntu AMI ID from public SSM parameters."""
     if release not in SUPPORTED_RELEASES:
         raise ValueError(f"Unsupported Ubuntu release: {release}")
-    response = ssm_client.get_parameter(Name=SSM_AMI_PATH.format(release=release))
+    response = ssm_client.get_parameter(
+        Name=SSM_AMI_PATH.format(
+            release=release, volume_type=SSM_VOLUME_TYPES[release]
+        )
+    )
     ami_id = response["Parameter"]["Value"]
     if not ami_id.startswith("ami-"):
         raise ValueError("SSM returned an invalid AMI ID")
     return ami_id
+
+
+def _parse_console_fingerprints(encoded_output: str) -> set[str]:
+    """Decode EC2 console output and extract cloud-init's host fingerprints."""
+    try:
+        compact_output = "".join(encoded_output.split())
+        console = base64.b64decode(compact_output, validate=True).decode(
+            "utf-8", errors="replace"
+        )
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("EC2 console output was not valid Base64") from exc
+
+    block = _HOST_KEY_BLOCK.search(console)
+    if not block:
+        return set()
+    return {
+        fingerprint.rstrip("=")
+        for fingerprint in _SHA256_FINGERPRINT.findall(block.group("body"))
+    }
+
+
+def get_ssh_host_fingerprints(
+    ec2_client: Any,
+    instance_id: str,
+    *,
+    timeout: int = 180,
+    interval: float = 5,
+) -> set[str]:
+    """Poll authenticated EC2 console output for cloud-init host fingerprints."""
+    if timeout <= 0:
+        raise ValueError("Fingerprint timeout must be greater than zero")
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        response = ec2_client.get_console_output(InstanceId=instance_id, Latest=True)
+        encoded_output = response.get("Output")
+        if encoded_output:
+            try:
+                fingerprints = _parse_console_fingerprints(encoded_output)
+            except ValueError:
+                fingerprints = set()
+            if fingerprints:
+                return fingerprints
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(interval, remaining))
+
+    raise TimeoutError(
+        f"SSH host fingerprints were not found in EC2 console output within {timeout}s"
+    )
 
 
 def launch_instance(

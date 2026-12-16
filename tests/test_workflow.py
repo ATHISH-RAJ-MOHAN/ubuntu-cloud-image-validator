@@ -21,7 +21,6 @@ def config(tmp_path: Path) -> WorkflowConfig:
         security_group_id="sg-1",
         key_name="key",
         ssh_key_file=tmp_path / "key.pem",
-        known_hosts_file=tmp_path / "known_hosts",
         execution_mode="simulated",
     )
 
@@ -36,6 +35,10 @@ def workflow_patches():
         patch("ubuntu_validator.workflow.aws.discover_ubuntu_ami", return_value="ami-1"),
         patch("ubuntu_validator.workflow.aws.launch_instance", return_value="i-1"),
         patch("ubuntu_validator.workflow.aws.wait_for_instance"),
+        patch(
+            "ubuntu_validator.workflow.aws.get_ssh_host_fingerprints",
+            return_value={"SHA256:trusted"},
+        ),
         patch("ubuntu_validator.workflow.aws.get_instance_address", return_value="1.2.3.4"),
         patch("ubuntu_validator.workflow.wait_for_ssh"),
         patch("ubuntu_validator.workflow.aws.terminate_instance"),
@@ -59,8 +62,8 @@ def run_with_success_mocks(config, mutation=None):
         ec2, ssm = MagicMock(), MagicMock()
         mocks[0].return_value = (ec2, ssm)
         first_ssh, second_ssh = MagicMock(), MagicMock()
-        mocks[5].return_value = first_ssh
-        mocks[13].return_value = second_ssh
+        mocks[6].return_value = first_ssh
+        mocks[14].return_value = second_ssh
         if mutation:
             mutation(mocks)
         report = run_validation(config, progress=lambda _message: None)
@@ -78,12 +81,15 @@ def test_success_runs_seven_checks_and_cleanup(config):
     first_ssh.exec_command.assert_called_once_with("sudo -n reboot", timeout=10)
     first_ssh.close.assert_called_once()
     second_ssh.close.assert_called_once()
-    mocks[6].assert_called_once()
+    mocks[4].assert_called_once_with(
+        mocks[0].return_value[0], "i-1", timeout=config.ssh_timeout
+    )
+    mocks[7].assert_called_once()
 
 
 def test_mandatory_check_failure_prevents_pass(config):
     def fail_network(mocks):
-        mocks[10].return_value = CheckResult(CHECK_NAMES[4], False, 0.1, "offline", "offline")
+        mocks[11].return_value = CheckResult(CHECK_NAMES[4], False, 0.1, "offline", "offline")
 
     report, *_ = run_with_success_mocks(config, fail_network)
     assert report["overall_status"] == "FAIL"
@@ -110,10 +116,10 @@ def test_ssh_timeout_still_terminates_instance(config):
     mocks = [item.start() for item in patches]
     try:
         mocks[0].return_value = (MagicMock(), MagicMock())
-        mocks[5].side_effect = TimeoutError("SSH unavailable")
+        mocks[6].side_effect = TimeoutError("SSH unavailable")
         report = run_validation(config, progress=lambda _message: None)
         assert report["overall_status"] == "FAIL"
-        mocks[6].assert_called_once_with(mocks[0].return_value[0], "i-1")
+        mocks[7].assert_called_once_with(mocks[0].return_value[0], "i-1")
     finally:
         for item in reversed(patches):
             item.stop()
@@ -121,7 +127,7 @@ def test_ssh_timeout_still_terminates_instance(config):
 
 def test_termination_failure_prevents_release_readiness(config):
     def fail_cleanup(mocks):
-        mocks[6].side_effect = RuntimeError("AWS timeout")
+        mocks[7].side_effect = RuntimeError("AWS timeout")
 
     report, *_ = run_with_success_mocks(config, fail_cleanup)
     assert all(item["passed"] for item in report["checks"])
@@ -131,7 +137,7 @@ def test_termination_failure_prevents_release_readiness(config):
 
 def test_reboot_requires_changed_boot_id(config):
     def unchanged_boot(mocks):
-        mocks[13].side_effect = TimeoutError("Instance is still running the previous boot")
+        mocks[14].side_effect = TimeoutError("Instance is still running the previous boot")
 
     report, *_ = run_with_success_mocks(config, unchanged_boot)
     reboot = report["checks"][6]
@@ -164,4 +170,15 @@ def test_custom_ami_skips_ssm_discovery(config):
     report, mocks, *_ = run_with_success_mocks(config)
     mocks[1].assert_not_called()
     assert report["ami"] == {"id": "ami-custom", "source": "custom"}
+
+
+def test_missing_console_fingerprint_fails_safely_and_terminates(config):
+    def fail_fingerprint_lookup(mocks):
+        mocks[4].side_effect = TimeoutError("fingerprints missing")
+
+    report, mocks, *_ = run_with_success_mocks(config, fail_fingerprint_lookup)
+    assert report["overall_status"] == "FAIL"
+    assert "fingerprints missing" in report["fatal_error"]
+    mocks[6].assert_not_called()
+    mocks[7].assert_called_once()
 

@@ -65,15 +65,24 @@ def command_check(
 
 
 def verify_ubuntu_version(client: paramiko.SSHClient, release: str) -> CheckResult:
-    """Verify the guest's declared Ubuntu release exactly matches the request."""
+    """Verify both the guest operating system identity and requested release."""
     def action() -> tuple[bool, str]:
         status, stdout, stderr = run_command(
-            client, ". /etc/os-release && printf '%s' \"$VERSION_ID\""
+            client,
+            ". /etc/os-release && printf '%s\\n%s' \"$ID\" \"$VERSION_ID\"",
         )
         if status != 0:
             return False, stderr or "Could not read /etc/os-release"
-        actual = stdout.strip().strip('"')
-        return actual == release, f"Expected {release}; found {actual}"
+        values = stdout.splitlines()
+        if len(values) != 2:
+            return False, "Incomplete OS identity in /etc/os-release"
+        os_id, actual_release = (value.strip().strip('"') for value in values)
+        passed = os_id == "ubuntu" and actual_release == release
+        return (
+            passed,
+            f"Expected Ubuntu {release}; found {os_id or 'unknown'} "
+            f"{actual_release or 'unknown'}",
+        )
 
     return _check("Ubuntu version verification", action)
 
@@ -92,7 +101,8 @@ def check_apt(client: paramiko.SSHClient) -> CheckResult:
     return command_check(
         client,
         "APT update and package installation",
-        "sudo -n apt-get update -q && sudo -n apt-get install -y -q jq",
+        "sudo -n apt-get update -q -o APT::Update::Error-Mode=any && "
+        "sudo -n apt-get install -y -q jq && jq --version >/dev/null",
         "APT updated and jq installed",
         timeout=600,
     )
@@ -111,7 +121,7 @@ def check_network(client: paramiko.SSHClient) -> CheckResult:
 
 def check_services(client: paramiko.SSHClient) -> CheckResult:
     command = (
-        "failed=$(systemctl --failed --no-legend --plain); "
+        "failed=$(systemctl --failed --no-legend --plain) || exit $?; "
         "test -z \"$failed\" || { printf '%s\\n' \"$failed\"; exit 1; }"
     )
     return command_check(

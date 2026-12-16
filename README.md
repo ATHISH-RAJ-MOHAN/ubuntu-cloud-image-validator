@@ -7,9 +7,9 @@ The validator makes **real AWS calls only when you explicitly run `ubuntu-valida
 ## What it checks
 
 1. EC2 boot and SSH connectivity
-2. Exact Ubuntu version from `/etc/os-release`
+2. Ubuntu OS identity and exact version from `/etc/os-release`
 3. Cloud-init completion
-4. `apt-get update` and installation of `jq`
+4. Strict `apt-get update`, installation of `jq`, and successful `jq` execution
 5. DNS resolution and HTTPS access to the Ubuntu archive
 6. Failed systemd services
 7. Reboot and SSH reconnection, proven by a changed Linux boot ID
@@ -66,6 +66,7 @@ Complete these steps manually before live validation:
         "ec2:RunInstances",
         "ec2:DescribeInstances",
         "ec2:DescribeInstanceStatus",
+        "ec2:GetConsoleOutput",
         "ec2:CreateTags",
         "ec2:TerminateInstances"
       ],
@@ -79,9 +80,9 @@ Complete these steps manually before live validation:
 
 ### SSH host verification
 
-Unknown SSH hosts are rejected. `--known-hosts-file` must contain a trusted entry matching the instance address; the validator never uses `AutoAddPolicy` and never silently accepts a new key. Because ordinary Ubuntu cloud images generate host keys on first boot and EC2 addresses may be dynamic, securely establishing that entry requires an environment-specific process—for example, a pre-baked/pinned host key, SSH host certificates backed by a trusted CA, or an independently verified fingerprint. Do not populate it from an unauthenticated `ssh-keyscan` result alone.
+After EC2 status checks pass, the validator requests the instance console output through Boto3's authenticated `ec2:GetConsoleOutput` API. It decodes that output and extracts the SHA256 SSH host-key fingerprints emitted by cloud-init between its host-key fingerprint markers. Retrieval uses bounded retries because console output can lag behind boot.
 
-This trust bootstrap is intentionally not automated in the MVP. Resolve it before live use; otherwise the SSH connectivity check will fail safely and the instance will still be terminated.
+Paramiko accepts the dynamically assigned host only when its presented key matches one of those pinned fingerprints. A missing console block, malformed output, retrieval timeout, or fingerprint mismatch fails the SSH check safely and still triggers instance termination. The validator never uses `AutoAddPolicy`, an unauthenticated `ssh-keyscan`, or disabled host verification. Candidate images must retain cloud-init's default host-fingerprint console emission for this mechanism to work.
 
 ## Usage
 
@@ -95,8 +96,7 @@ ubuntu-validator validate `
   --subnet-id subnet-0123456789abcdef0 `
   --security-group-id sg-0123456789abcdef0 `
   --key-name ubuntu-validation `
-  --ssh-key-file C:\keys\ubuntu-validation.pem `
-  --known-hosts-file C:\keys\validation-known-hosts
+  --ssh-key-file C:\keys\ubuntu-validation.pem
 ```
 
 Validate a candidate AMI and connect over its private IP:
@@ -110,7 +110,6 @@ ubuntu-validator validate `
   --security-group-id sg-0123456789abcdef0 `
   --key-name ubuntu-validation `
   --ssh-key-file C:\keys\ubuntu-validation.pem `
-  --known-hosts-file C:\keys\validation-known-hosts `
   --private-ip `
   --output-dir reports
 ```
@@ -132,15 +131,15 @@ pytest
 pytest --cov=ubuntu_validator --cov-report=term-missing
 ```
 
-The suite contains 34 unit tests covering successful and failed discovery, launch parameters, SSH retry/timeout behavior, strict host-key policy, every check category, report escaping, custom AMIs, reboot/reconnection, incomplete workflows, and cleanup failures. GitHub Actions runs the mocked suite on Python 3.12. No CI job needs AWS credentials.
+The unit tests cover release-specific SSM discovery, console-fingerprint retries and failures, SSH mismatch and command timeouts, launch parameters, every check category, report escaping, custom AMIs, reboot/reconnection, incomplete workflows, and cleanup failures. GitHub Actions runs the mocked suite on Python 3.12. No CI job needs AWS credentials.
 
 ## MVP limitations
 
-- AMD64, HVM, EBS gp2 Canonical public parameters only
+- AMD64 HVM Canonical public parameters: EBS gp2 for 22.04 and EBS gp3 for 24.04
 - One instance and one region per run; no parallel matrix execution
-- No automated SSH trust bootstrap
+- Custom images that suppress cloud-init host fingerprints from console output cannot be validated
 - No retry of guest validation commands beyond SSH connection/reconnection
 - No recovery if the validator process itself is forcibly stopped
 - Live AWS behavior has deliberately not been exercised in development
 
-Before release use, have an AWS administrator review IAM/networking, establish trusted host keys, run one controlled validation in a non-production account, inspect both reports, and independently verify that the instance terminated.
+Before release use, have an AWS administrator review IAM/networking and `ec2:GetConsoleOutput` access, confirm the image emits SHA256 host fingerprints to its console, run one controlled validation in a non-production account, inspect both reports, and independently verify that the instance terminated.
