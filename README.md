@@ -59,13 +59,13 @@ Local Windows computer / VS Code
 
 ## Seven automated validation checks
 
-1. **Instance boot and SSH connectivity** — waits for EC2 health checks, verifies the SSH host key, and connects.
-2. **Ubuntu version verification** — confirms both `ID=ubuntu` and the requested `VERSION_ID`.
-3. **Cloud-init completion** — waits for cloud-init and fails on an unsuccessful result.
-4. **APT update and package installation** — treats repository errors as failures, installs or reinstalls `jq`, and executes it.
-5. **Network and DNS connectivity** — checks DNS separately from HTTPS transport while preserving TLS verification.
-6. **System service health** — checks for failed systemd services and fails if `systemctl` itself cannot run.
-7. **Reboot and reconnection** — reboots, reconnects, and confirms that the Linux boot ID changed.
+1. **Instance boot and SSH connectivity** - waits for EC2 health checks, verifies the SSH host key, and connects.
+2. **Ubuntu version verification** - confirms both `ID=ubuntu` and the requested `VERSION_ID`.
+3. **Cloud-init completion** - waits for cloud-init and fails on an unsuccessful result.
+4. **APT update and package installation** - treats repository errors as failures, installs or reinstalls `jq`, and executes it.
+5. **Network and DNS connectivity** - checks DNS separately from HTTPS transport while preserving TLS verification.
+6. **System service health** - checks for failed systemd services and fails if `systemctl` itself cannot run.
+7. **Reboot and reconnection** - reboots, reconnects, and confirms that the Linux boot ID changed.
 
 ## Project structure
 
@@ -280,13 +280,13 @@ The following values come from the live JSON reports generated on 2026-12-17 in 
 
 | Validation item | Ubuntu 22.04 LTS | Ubuntu 24.04 LTS |
 |---|---:|---:|
-| Instance boot and SSH connectivity | PASS — 220.843s | PASS — 168.250s |
-| Ubuntu version verification | PASS — 0.907s | PASS — 1.235s |
-| Cloud-init completion | PASS — 0.609s | PASS — 0.500s |
-| APT update and package installation | PASS — 35.656s | PASS — 31.172s |
-| Network and DNS connectivity | PASS — 0.766s | PASS — 0.531s |
-| System service health | PASS — 0.141s | PASS — 0.140s |
-| Reboot and reconnection | PASS — 19.468s | PASS — 19.079s |
+| Instance boot and SSH connectivity | PASS - 220.843s | PASS - 168.250s |
+| Ubuntu version verification | PASS - 0.907s | PASS - 1.235s |
+| Cloud-init completion | PASS - 0.609s | PASS - 0.500s |
+| APT update and package installation | PASS - 35.656s | PASS - 31.172s |
+| Network and DNS connectivity | PASS - 0.766s | PASS - 0.531s |
+| System service health | PASS - 0.141s | PASS - 0.140s |
+| Reboot and reconnection | PASS - 19.468s | PASS - 19.079s |
 | **Overall status** | **PASS** | **PASS** |
 | **Total duration** | **319.938s** | **261.156s** |
 | SSH closed | true | true |
