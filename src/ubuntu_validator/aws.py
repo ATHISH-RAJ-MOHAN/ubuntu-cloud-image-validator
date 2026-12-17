@@ -6,7 +6,7 @@ import base64
 import binascii
 import re
 import time
-from typing import Any
+from typing import Any, Callable
 
 import boto3
 
@@ -47,15 +47,18 @@ def discover_ubuntu_ami(ssm_client: Any, release: str) -> str:
     return ami_id
 
 
-def _parse_console_fingerprints(encoded_output: str) -> set[str]:
-    """Decode EC2 console output and extract cloud-init's host fingerprints."""
-    try:
-        compact_output = "".join(encoded_output.split())
-        console = base64.b64decode(compact_output, validate=True).decode(
-            "utf-8", errors="replace"
-        )
-    except (binascii.Error, ValueError) as exc:
-        raise ValueError("EC2 console output was not valid Base64") from exc
+def _parse_console_fingerprints(console_output: str) -> set[str]:
+    """Extract fingerprints from plaintext or Base64 EC2 console output."""
+    console = console_output
+    if not _HOST_KEY_BLOCK.search(console):
+        compact_output = "".join(console_output.split())
+        try:
+            console = base64.b64decode(compact_output, validate=True).decode(
+                "utf-8", errors="replace"
+            )
+        except (binascii.Error, ValueError):
+            # Botocore may already return decoded plaintext.
+            console = console_output
 
     block = _HOST_KEY_BLOCK.search(console)
     if not block:
@@ -66,31 +69,59 @@ def _parse_console_fingerprints(encoded_output: str) -> set[str]:
     }
 
 
+def _console_fingerprints(
+    ec2_client: Any, instance_id: str, *, latest: bool
+) -> set[str]:
+    """Read one EC2 console snapshot and return any host fingerprints."""
+    response = ec2_client.get_console_output(InstanceId=instance_id, Latest=latest)
+    console_output = response.get("Output")
+    if not console_output:
+        return set()
+    try:
+        return _parse_console_fingerprints(console_output)
+    except (TypeError, AttributeError):
+        return set()
+
+
 def get_ssh_host_fingerprints(
     ec2_client: Any,
     instance_id: str,
     *,
     timeout: int = 180,
     interval: float = 5,
+    progress: Callable[[str], None] | None = None,
 ) -> set[str]:
     """Poll authenticated EC2 console output for cloud-init host fingerprints."""
     if timeout <= 0:
         raise ValueError("Fingerprint timeout must be greater than zero")
 
     deadline = time.monotonic() + timeout
+    attempt = 1
     while time.monotonic() < deadline:
-        response = ec2_client.get_console_output(InstanceId=instance_id, Latest=True)
-        encoded_output = response.get("Output")
-        if encoded_output:
-            try:
-                fingerprints = _parse_console_fingerprints(encoded_output)
-            except ValueError:
-                fingerprints = set()
-            if fingerprints:
-                return fingerprints
+        if progress:
+            progress(f"Fingerprint attempt {attempt}: checking latest console output...")
+        fingerprints = _console_fingerprints(ec2_client, instance_id, latest=True)
+        if fingerprints:
+            if progress:
+                progress(f"Found {len(fingerprints)} SSH host fingerprints.")
+            return fingerprints
+
+        if progress:
+            progress("Latest console output had no fingerprints; checking buffered output...")
+        fingerprints = _console_fingerprints(ec2_client, instance_id, latest=False)
+        if fingerprints:
+            if progress:
+                progress(
+                    f"Found {len(fingerprints)} SSH host fingerprints in buffered output."
+                )
+            return fingerprints
+
         remaining = deadline - time.monotonic()
         if remaining > 0:
+            if progress:
+                progress("SSH host fingerprints are not available yet; retrying...")
             time.sleep(min(interval, remaining))
+        attempt += 1
 
     raise TimeoutError(
         f"SSH host fingerprints were not found in EC2 console output within {timeout}s"

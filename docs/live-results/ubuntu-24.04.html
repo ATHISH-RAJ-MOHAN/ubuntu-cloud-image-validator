@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ubuntu 24.04 live validation report</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { color: #5e2750; } .pass { color: #087f23; } table { width: 100%; border-collapse: collapse; }
+    th, td { padding: .6rem; border-bottom: 1px solid #ddd; text-align: left; } code { background: #f4f4f4; padding: .15rem .3rem; }
+  </style>
+</head>
+<body>
+  <h1>Ubuntu 24.04 live validation</h1>
+  <h2 class="pass">PASS — release ready</h2>
+  <p>This is a sanitized copy of a live AWS validation performed on 2026-12-17. Instance identifiers and addresses were removed.</p>
+  <p><strong>Region:</strong> us-west-2 | <strong>AMI:</strong> <code>ami-07c8d811e6ed3823c</code> | <strong>Total duration:</strong> 261.156 seconds</p>
+  <table>
+    <thead><tr><th>Check</th><th>Result</th><th>Duration</th><th>Details</th></tr></thead>
+    <tbody>
+      <tr><td>Instance boot and SSH connectivity</td><td class="pass">PASS</td><td>168.250s</td><td>Connected over SSH; address redacted</td></tr>
+      <tr><td>Ubuntu version verification</td><td class="pass">PASS</td><td>1.235s</td><td>Ubuntu 24.04 verified</td></tr>
+      <tr><td>Cloud-init completion</td><td class="pass">PASS</td><td>0.500s</td><td>Completed without errors</td></tr>
+      <tr><td>APT update and package installation</td><td class="pass">PASS</td><td>31.172s</td><td>APT updated and jq 1.7.1 reinstalled</td></tr>
+      <tr><td>Network and DNS connectivity</td><td class="pass">PASS</td><td>0.531s</td><td>DNS and HTTPS succeeded</td></tr>
+      <tr><td>System service health</td><td class="pass">PASS</td><td>0.140s</td><td>No failed systemd services</td></tr>
+      <tr><td>Reboot and reconnection</td><td class="pass">PASS</td><td>19.079s</td><td>Reconnected after reboot</td></tr>
+    </tbody>
+  </table>
+  <h2>Cleanup</h2>
+  <p>SSH closed: true | Instance terminated: true | Cleanup errors: none</p>
+</body>
+</html>

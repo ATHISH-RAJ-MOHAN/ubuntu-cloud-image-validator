@@ -44,32 +44,54 @@ def encoded_console(body: str) -> str:
     return base64.b64encode(body.encode()).decode()
 
 
-def test_console_fingerprints_retry_until_cloud_init_markers_appear():
-    ec2 = MagicMock()
-    console = """booting
------BEGIN SSH HOST KEY FINGERPRINTS-----
-256 SHA256:Abcdefghijklmnopqrstuvwxyz1234567890abc root (ED25519)
-256 SHA256:ZYXwvutsrqponmlkjihgfedcba0987654321ABC root (ECDSA)
------END SSH HOST KEY FINGERPRINTS-----
+CONSOLE_OUTPUT = """<14>Dec 17 00:36:49 cloud-init: -----BEGIN SSH HOST KEY FINGERPRINTS-----
+<14>Dec 17 00:36:49 cloud-init: 256 SHA256:l4UB/neBad9tvkgJf1QZWxheQmR59WgrgzEimCG6kZY root@ubuntu (ECDSA)
+<14>Dec 17 00:36:49 cloud-init: 256 SHA256:kpEa+rw/Uq3zxaYZN8KT501iBtJOIdHG52dFi66EEfQ root@ubuntu (ED25519)
+<14>Dec 17 00:36:49 cloud-init: 3072 SHA256:L8l6pepcA7iqW/jBecQjVZClUrKY+o2cHLI0iHerbVc root@ubuntu (RSA)
+<14>Dec 17 00:36:49 cloud-init: -----END SSH HOST KEY FINGERPRINTS-----
 """
+EXPECTED_FINGERPRINTS = {
+    "SHA256:l4UB/neBad9tvkgJf1QZWxheQmR59WgrgzEimCG6kZY",
+    "SHA256:kpEa+rw/Uq3zxaYZN8KT501iBtJOIdHG52dFi66EEfQ",
+    "SHA256:L8l6pepcA7iqW/jBecQjVZClUrKY+o2cHLI0iHerbVc",
+}
+
+
+def test_console_fingerprints_accept_botocore_plaintext():
+    ec2 = MagicMock()
+    progress = MagicMock()
+    ec2.get_console_output.return_value = {"Output": CONSOLE_OUTPUT}
+    fingerprints = aws.get_ssh_host_fingerprints(
+        ec2, "i-1", timeout=10, interval=0, progress=progress
+    )
+    assert fingerprints == EXPECTED_FINGERPRINTS
+    ec2.get_console_output.assert_called_once_with(InstanceId="i-1", Latest=True)
+    assert "Found 3" in progress.call_args.args[0]
+
+
+def test_console_fingerprints_fall_back_to_buffered_plaintext():
+    ec2 = MagicMock()
     ec2.get_console_output.side_effect = [
-        {"Output": encoded_console("booting")},
-        {"Output": encoded_console(console)},
+        {"Output": ""},
+        {"Output": CONSOLE_OUTPUT},
     ]
-    with patch("ubuntu_validator.aws.time.sleep"):
-        fingerprints = aws.get_ssh_host_fingerprints(
-            ec2, "i-1", timeout=10, interval=0
-        )
-    assert fingerprints == {
-        "SHA256:Abcdefghijklmnopqrstuvwxyz1234567890abc",
-        "SHA256:ZYXwvutsrqponmlkjihgfedcba0987654321ABC",
-    }
-    ec2.get_console_output.assert_called_with(InstanceId="i-1", Latest=True)
+    fingerprints = aws.get_ssh_host_fingerprints(ec2, "i-1", timeout=10)
+    assert fingerprints == EXPECTED_FINGERPRINTS
+    assert ec2.get_console_output.call_args_list == [
+        call(InstanceId="i-1", Latest=True),
+        call(InstanceId="i-1", Latest=False),
+    ]
+
+
+def test_console_fingerprints_still_accept_base64_output():
+    ec2 = MagicMock()
+    ec2.get_console_output.return_value = {"Output": encoded_console(CONSOLE_OUTPUT)}
+    assert aws.get_ssh_host_fingerprints(ec2, "i-1", timeout=10) == EXPECTED_FINGERPRINTS
 
 
 def test_console_fingerprints_fail_after_bounded_timeout():
     ec2 = MagicMock()
-    ec2.get_console_output.return_value = {"Output": encoded_console("booting")}
+    ec2.get_console_output.return_value = {"Output": "booting"}
     with patch("ubuntu_validator.aws.time.monotonic", side_effect=[0, 0, 0.5, 1.1]), patch(
         "ubuntu_validator.aws.time.sleep"
     ):

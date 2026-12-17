@@ -102,21 +102,33 @@ def check_apt(client: paramiko.SSHClient) -> CheckResult:
         client,
         "APT update and package installation",
         "sudo -n apt-get update -q -o APT::Update::Error-Mode=any && "
-        "sudo -n apt-get install -y -q jq && jq --version >/dev/null",
-        "APT updated and jq installed",
+        "sudo -n apt-get install --reinstall -y -q jq && jq --version >/dev/null",
+        "APT updated; jq installed or reinstalled and executed",
         timeout=600,
     )
 
 
 def check_network(client: paramiko.SSHClient) -> CheckResult:
-    return command_check(
-        client,
-        "Network and DNS connectivity",
-        "getent ahostsv4 archive.ubuntu.com >/dev/null && "
-        "curl --fail --silent --show-error --max-time 20 https://archive.ubuntu.com/ >/dev/null",
-        "DNS resolution and HTTPS connectivity succeeded",
-        timeout=30,
-    )
+    def action() -> tuple[bool, str]:
+        status, stdout, stderr = run_command(
+            client, "getent ahostsv4 archive.ubuntu.com >/dev/null", timeout=10
+        )
+        if status != 0:
+            reason = stderr or stdout or f"command exited with status {status}"
+            return False, f"DNS resolution failed: {reason}"
+
+        status, stdout, stderr = run_command(
+            client,
+            "curl --silent --show-error --max-time 20 --output /dev/null "
+            "https://archive.ubuntu.com/",
+            timeout=25,
+        )
+        if status != 0:
+            reason = stderr or stdout or f"command exited with status {status}"
+            return False, f"HTTPS connectivity failed: {reason}"
+        return True, "DNS resolution and HTTPS connectivity succeeded"
+
+    return _check("Network and DNS connectivity", action)
 
 
 def check_services(client: paramiko.SSHClient) -> CheckResult:

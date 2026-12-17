@@ -126,7 +126,10 @@ def run_validation(
         aws.wait_for_instance(ec2_client, instance_id)
         progress("Retrieving SSH host fingerprints from EC2 console output...")
         host_fingerprints = aws.get_ssh_host_fingerprints(
-            ec2_client, instance_id, timeout=config.ssh_timeout
+            ec2_client,
+            instance_id,
+            timeout=config.ssh_timeout,
+            progress=progress,
         )
         address = aws.get_instance_address(ec2_client, instance_id, config.use_private_ip)
         connector = lambda: connect_ssh(

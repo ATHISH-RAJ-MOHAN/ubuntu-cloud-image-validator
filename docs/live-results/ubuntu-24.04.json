@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "execution_mode": "live",
+  "sanitized": true,
+  "started_at": "2026-12-17T01:00:33.226551+00:00",
+  "completed_at": "2026-12-17T01:04:54.394867+00:00",
+  "duration_seconds": 261.156,
+  "release": "24.04",
+  "region": "us-west-2",
+  "ami": {
+    "id": "ami-07c8d811e6ed3823c",
+    "source": "Canonical public SSM parameter"
+  },
+  "instance": {
+    "id": "[redacted]",
+    "address": "[redacted]"
+  },
+  "checks": [
+    {
+      "name": "Instance boot and SSH connectivity",
+      "passed": true,
+      "duration_seconds": 168.25,
+      "details": "Connected over SSH (instance address redacted)",
+      "failure_reason": null
+    },
+    {
+      "name": "Ubuntu version verification",
+      "passed": true,
+      "duration_seconds": 1.235,
+      "details": "Expected Ubuntu 24.04; found ubuntu 24.04",
+      "failure_reason": null
+    },
+    {
+      "name": "Cloud-init completion",
+      "passed": true,
+      "duration_seconds": 0.5,
+      "details": "status: done; extended_status: done; DataSourceEc2Local; no errors",
+      "failure_reason": null
+    },
+    {
+      "name": "APT update and package installation",
+      "passed": true,
+      "duration_seconds": 31.172,
+      "details": "APT update completed and jq 1.7.1 was reinstalled; verbose package output omitted from this sanitized copy",
+      "failure_reason": null
+    },
+    {
+      "name": "Network and DNS connectivity",
+      "passed": true,
+      "duration_seconds": 0.531,
+      "details": "DNS resolution and HTTPS connectivity succeeded",
+      "failure_reason": null
+    },
+    {
+      "name": "System service health",
+      "passed": true,
+      "duration_seconds": 0.14,
+      "details": "No failed systemd services",
+      "failure_reason": null
+    },
+    {
+      "name": "Reboot and reconnection",
+      "passed": true,
+      "duration_seconds": 19.079,
+      "details": "Reconnected after reboot",
+      "failure_reason": null
+    }
+  ],
+  "cleanup": {
+    "ssh_closed": true,
+    "instance_terminated": true,
+    "errors": []
+  },
+  "fatal_error": null,
+  "overall_status": "PASS",
+  "release_ready": true,
+  "configuration": {
+    "instance_type": "t3.micro",
+    "use_private_ip": false,
+    "ssh_user": "ubuntu"
+  }
+}

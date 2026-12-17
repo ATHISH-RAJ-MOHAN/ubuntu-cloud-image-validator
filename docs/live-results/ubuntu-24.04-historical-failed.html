@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Historical Ubuntu 24.04 failed validation</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { color: #5e2750; } .pass { color: #087f23; } .fail { color: #c7162b; } table { width: 100%; border-collapse: collapse; }
+    th, td { padding: .6rem; border-bottom: 1px solid #ddd; text-align: left; } code { background: #f4f4f4; padding: .15rem .3rem; }
+  </style>
+</head>
+<body>
+  <h1>Historical Ubuntu 24.04 validation</h1>
+  <h2 class="fail">FAIL — historical pre-correction run</h2>
+  <p>This sanitized run occurred before network validation was corrected. An HTTP 403 response was incorrectly classified as a network transport failure. Instance identifiers and addresses were removed.</p>
+  <p><strong>Region:</strong> us-west-2 | <strong>AMI:</strong> <code>ami-07c8d811e6ed3823c</code> | <strong>Total duration:</strong> 208.735 seconds</p>
+  <table>
+    <thead><tr><th>Check</th><th>Result</th><th>Duration</th><th>Details</th></tr></thead>
+    <tbody>
+      <tr><td>Instance boot and SSH connectivity</td><td class="pass">PASS</td><td>128.141s</td><td>Connected over SSH; address redacted</td></tr>
+      <tr><td>Ubuntu version verification</td><td class="pass">PASS</td><td>1.047s</td><td>Ubuntu 24.04 verified</td></tr>
+      <tr><td>Cloud-init completion</td><td class="pass">PASS</td><td>0.609s</td><td>Completed without errors</td></tr>
+      <tr><td>APT update and package installation</td><td class="pass">PASS</td><td>19.453s</td><td>APT updated; jq was already installed</td></tr>
+      <tr><td>Network and DNS connectivity</td><td class="fail">FAIL</td><td>0.672s</td><td>curl treated HTTP 403 as failure</td></tr>
+      <tr><td>System service health</td><td class="pass">PASS</td><td>0.141s</td><td>No failed systemd services</td></tr>
+      <tr><td>Reboot and reconnection</td><td class="pass">PASS</td><td>19.265s</td><td>Reconnected after reboot</td></tr>
+    </tbody>
+  </table>
+  <h2>Cleanup</h2>
+  <p>SSH closed: true | Instance terminated: true | Cleanup errors: none</p>
+</body>
+</html>

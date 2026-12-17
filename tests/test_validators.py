@@ -50,6 +50,7 @@ def test_apt_has_bounded_long_timeout():
     assert run.call_args.kwargs["timeout"] == 600
     command = run.call_args.args[1]
     assert "APT::Update::Error-Mode=any" in command
+    assert "install --reinstall" in command
     assert "jq --version" in command
 
 
@@ -63,11 +64,39 @@ def test_apt_repository_error_is_a_failed_check():
     assert "Failed to fetch" in result.failure_reason
 
 
-def test_network_checks_dns_and_https():
-    with patch("ubuntu_validator.validators.run_command", return_value=(0, "", "")) as run:
+def test_network_checks_dns_and_https_separately_without_failing_on_http_status():
+    with patch(
+        "ubuntu_validator.validators.run_command",
+        side_effect=[(0, "", ""), (0, "", "")],
+    ) as run:
         assert check_network(MagicMock()).passed is True
-    command = run.call_args.args[1]
-    assert "getent" in command and "https://archive.ubuntu.com" in command
+    dns_command = run.call_args_list[0].args[1]
+    https_command = run.call_args_list[1].args[1]
+    assert "getent" in dns_command
+    assert "https://archive.ubuntu.com" in https_command
+    assert "--fail" not in https_command
+    assert "--insecure" not in https_command
+
+
+def test_network_reports_dns_failure_without_running_https():
+    with patch(
+        "ubuntu_validator.validators.run_command",
+        return_value=(2, "", "Name or service not known"),
+    ) as run:
+        result = check_network(MagicMock())
+    assert result.passed is False
+    assert "DNS resolution failed" in result.failure_reason
+    run.assert_called_once()
+
+
+def test_network_reports_https_transport_failure():
+    with patch(
+        "ubuntu_validator.validators.run_command",
+        side_effect=[(0, "", ""), (7, "", "Failed to connect")],
+    ):
+        result = check_network(MagicMock())
+    assert result.passed is False
+    assert "HTTPS connectivity failed: Failed to connect" == result.failure_reason
 
 
 def test_failed_service_causes_failure():

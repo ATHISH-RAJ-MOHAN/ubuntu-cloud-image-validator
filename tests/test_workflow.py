@@ -81,9 +81,10 @@ def test_success_runs_seven_checks_and_cleanup(config):
     first_ssh.exec_command.assert_called_once_with("sudo -n reboot", timeout=10)
     first_ssh.close.assert_called_once()
     second_ssh.close.assert_called_once()
-    mocks[4].assert_called_once_with(
-        mocks[0].return_value[0], "i-1", timeout=config.ssh_timeout
-    )
+    mocks[4].assert_called_once()
+    assert mocks[4].call_args.args == (mocks[0].return_value[0], "i-1")
+    assert mocks[4].call_args.kwargs["timeout"] == config.ssh_timeout
+    assert callable(mocks[4].call_args.kwargs["progress"])
     mocks[7].assert_called_once()
 
 

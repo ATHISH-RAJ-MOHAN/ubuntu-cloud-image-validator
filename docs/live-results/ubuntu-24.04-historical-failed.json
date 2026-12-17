@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "execution_mode": "live",
+  "sanitized": true,
+  "historical": true,
+  "note": "Historical run before the network validation correction. HTTP 403 was incorrectly treated as a connectivity failure.",
+  "started_at": "2026-12-17T00:52:18.992384+00:00",
+  "completed_at": "2026-12-17T00:55:47.734687+00:00",
+  "duration_seconds": 208.735,
+  "release": "24.04",
+  "region": "us-west-2",
+  "ami": {
+    "id": "ami-07c8d811e6ed3823c",
+    "source": "Canonical public SSM parameter"
+  },
+  "instance": {
+    "id": "[redacted]",
+    "address": "[redacted]"
+  },
+  "checks": [
+    {"name": "Instance boot and SSH connectivity", "passed": true, "duration_seconds": 128.141, "details": "Connected over SSH (instance address redacted)", "failure_reason": null},
+    {"name": "Ubuntu version verification", "passed": true, "duration_seconds": 1.047, "details": "Expected Ubuntu 24.04; found ubuntu 24.04", "failure_reason": null},
+    {"name": "Cloud-init completion", "passed": true, "duration_seconds": 0.609, "details": "status: done; extended_status: done; DataSourceEc2Local; no errors", "failure_reason": null},
+    {"name": "APT update and package installation", "passed": true, "duration_seconds": 19.453, "details": "APT update completed; jq was already installed", "failure_reason": null},
+    {"name": "Network and DNS connectivity", "passed": false, "duration_seconds": 0.672, "details": "curl: (22) The requested URL returned error: 403", "failure_reason": "curl: (22) The requested URL returned error: 403"},
+    {"name": "System service health", "passed": true, "duration_seconds": 0.141, "details": "No failed systemd services", "failure_reason": null},
+    {"name": "Reboot and reconnection", "passed": true, "duration_seconds": 19.265, "details": "Reconnected after reboot", "failure_reason": null}
+  ],
+  "cleanup": {
+    "ssh_closed": true,
+    "instance_terminated": true,
+    "errors": []
+  },
+  "fatal_error": null,
+  "overall_status": "FAIL",
+  "release_ready": false,
+  "configuration": {
+    "instance_type": "t3.micro",
+    "use_private_ip": false,
+    "ssh_user": "ubuntu"
+  }
+}
